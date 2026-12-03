@@ -62,6 +62,7 @@ h2{
     font-size:24px;
     font-weight:bold;
     color:#005A9C;
+    overflow-wrap:anywhere;
 }
 
 .badge{
@@ -97,6 +98,7 @@ textarea{
 
 input[readonly]{
     background:#f5f5f5;
+    color:#374151;
 }
 
 textarea{
@@ -151,6 +153,40 @@ textarea{
     border-radius:6px;
     display:none;
 }
+
+.location-section{
+    margin-top:24px;
+    padding:16px;
+    background:#F8FAFC;
+    border:1px solid #e5e7eb;
+    border-radius:10px;
+}
+
+.location-section h3{
+    margin-top:0;
+    margin-bottom:8px;
+    color:#005A9C;
+    font-size:18px;
+}
+
+.location-note{
+    font-size:12px;
+    color:#6B7280;
+    margin-top:12px;
+    line-height:1.5;
+}
+
+.coordinate-row{
+    display:grid;
+    grid-template-columns:1fr 1fr;
+    gap:12px;
+}
+
+@media(max-width:480px){
+    .coordinate-row{
+        grid-template-columns:1fr;
+    }
+}
 </style>
 </head>
 
@@ -170,41 +206,76 @@ textarea{
         <div class="badge">Selected from map</div>
     </div>
 
-    <label>Pole ID</label>
+    <label for="poleId">Pole ID</label>
     <input type="text" id="poleId" readonly>
 
-    <label>Comments</label>
+    <!-- NEW POLE LOCATION DETAILS -->
+
+    <div class="location-section">
+
+        <h3>Pole Location Details</h3>
+
+        <label for="poleStatus">Status</label>
+        <input type="text" id="poleStatus" readonly>
+
+        <div class="coordinate-row">
+
+            <div>
+                <label for="poleX">X Coordinate</label>
+                <input type="text" id="poleX" readonly>
+            </div>
+
+            <div>
+                <label for="poleY">Y Coordinate</label>
+                <input type="text" id="poleY" readonly>
+            </div>
+
+        </div>
+
+        <label for="poleAddress">Nearest Address</label>
+        <input type="text" id="poleAddress" readonly>
+
+        <div class="location-note">
+            Location details are automatically populated from the selected pole.
+            The nearest address is indicative and may not represent the pole's actual street address.
+        </div>
+
+    </div>
+
+    <!-- END NEW LOCATION DETAILS -->
+
+    <label for="comments">Comments</label>
     <textarea id="comments" placeholder="Enter your comments here..."></textarea>
 
     <h2>Your Details</h2>
 
-    <label>First Name <span class="required">*</span></label>
+    <label for="firstName">First Name <span class="required">*</span></label>
     <input type="text" id="firstName">
 
-    <label>Surname <span class="required">*</span></label>
+    <label for="surname">Surname <span class="required">*</span></label>
     <input type="text" id="surname">
 
-    <label>Phone Number <span class="required">*</span></label>
+    <label for="phone">Phone Number <span class="required">*</span></label>
     <input type="text" id="phone">
 
-    <label>Email Address <span class="required">*</span></label>
+    <label for="email">Email Address <span class="required">*</span></label>
     <input type="email" id="email">
 
     <h2>Your Contact Address</h2>
 
-    <label>Unit/Street Number</label>
+    <label for="unitNumber">Unit/Street Number</label>
     <input type="text" id="unitNumber">
 
-    <label>Street</label>
+    <label for="street">Street</label>
     <input type="text" id="street">
 
-    <label>Suburb</label>
+    <label for="suburb">Suburb</label>
     <input type="text" id="suburb">
 
-    <label>State</label>
+    <label for="state">State</label>
     <input type="text" id="state" value="NSW">
 
-    <label>Postcode</label>
+    <label for="postcode">Postcode</label>
     <input type="text" id="postcode">
 
     <button
@@ -227,13 +298,48 @@ textarea{
 
 <script>
 
+// READ URL PARAMETERS FROM EXPERIENCE BUILDER
+
 const params = new URLSearchParams(window.location.search);
 
 const poleId = params.get('Pole_ID') || '';
+const poleStatus = params.get('Status') || '';
+const poleX = params.get('X') || '';
+const poleY = params.get('Y') || '';
+const poleAddress = params.get('Address') || '';
+
+// POPULATE POLE DETAILS
 
 document.getElementById('poleId').value = poleId;
+
 document.getElementById('poleDisplay').textContent =
     poleId || 'No Pole Selected';
+
+document.getElementById('poleStatus').value = poleStatus;
+document.getElementById('poleX').value = poleX;
+document.getElementById('poleY').value = poleY;
+document.getElementById('poleAddress').value = poleAddress;
+
+// CONVERT COORDINATES TO NUMBERS FOR ARCGIS INTEGER FIELDS
+
+function coordinateValue(value) {
+
+    if (value === '') {
+        return null;
+    }
+
+    const number = Number(value);
+
+    if (!Number.isSafeInteger(number)) {
+        throw new Error(
+            'Invalid integer coordinate: ' + value
+        );
+    }
+
+    return number;
+}
+
+// SUBMIT NOMINATION
 
 async function submitNomination() {
 
@@ -251,26 +357,42 @@ async function submitNomination() {
     const today =
         new Date().toISOString().split('T')[0];
 
-    const feature = {
-        attributes: {
-            pole_id: document.getElementById('poleId').value,
-            first_name: document.getElementById('firstName').value,
-            surname: document.getElementById('surname').value,
-            phone: document.getElementById('phone').value,
-            email: document.getElementById('email').value,
-            unit_number: document.getElementById('unitNumber').value,
-            street: document.getElementById('street').value,
-            suburb: document.getElementById('suburb').value,
-            state: document.getElementById('state').value,
-            postcode: document.getElementById('postcode').value,
-            comments: document.getElementById('comments').value,
-            date_submitted: today,
-            submission_status: 'New',
-            source: 'Experience Builder'
-        }
-    };
-
     try {
+
+        const feature = {
+            attributes: {
+
+                // POLE DETAILS
+
+                pole_id: document.getElementById('poleId').value,
+                status: document.getElementById('poleStatus').value,
+                x: coordinateValue(document.getElementById('poleX').value),
+                y: coordinateValue(document.getElementById('poleY').value),
+                address: document.getElementById('poleAddress').value,
+
+                // NOMINATOR DETAILS
+
+                first_name: document.getElementById('firstName').value,
+                surname: document.getElementById('surname').value,
+                phone: document.getElementById('phone').value,
+                email: document.getElementById('email').value,
+
+                // CONTACT ADDRESS
+
+                unit_number: document.getElementById('unitNumber').value,
+                street: document.getElementById('street').value,
+                suburb: document.getElementById('suburb').value,
+                state: document.getElementById('state').value,
+                postcode: document.getElementById('postcode').value,
+
+                // ADDITIONAL DETAILS
+
+                comments: document.getElementById('comments').value,
+                date_submitted: today,
+                submission_status: 'New',
+                source: 'Experience Builder'
+            }
+        };
 
         const response = await fetch(
             'https://hosting.spatial.nsw.gov.au/server/rest/services/Hosted/Real_Fake_Pole_Nominations/FeatureServer/0/addFeatures',
@@ -287,34 +409,39 @@ async function submitNomination() {
             }
         );
 
+        if (!response.ok) {
+            throw new Error('HTTP error: ' + response.status);
+        }
+
         const result = await response.json();
 
         console.log(result);
 
-if (
-    result.addResults &&
-    result.addResults[0] &&
-    result.addResults[0].success
-) {
+        if (
+            result.addResults &&
+            result.addResults[0] &&
+            result.addResults[0].success
+        ) {
 
-    document.getElementById(
-        'successMessage'
-    ).style.display = 'block';
+            document.getElementById(
+                'successMessage'
+            ).style.display = 'block';
 
-    // Reset user-entered fields
+            // RESET USER-ENTERED FIELDS ONLY
+            // KEEP POLE DETAILS POPULATED
 
-    document.getElementById('comments').value = '';
-    document.getElementById('firstName').value = '';
-    document.getElementById('surname').value = '';
-    document.getElementById('phone').value = '';
-    document.getElementById('email').value = '';
-    document.getElementById('unitNumber').value = '';
-    document.getElementById('street').value = '';
-    document.getElementById('suburb').value = '';
-    document.getElementById('state').value = 'NSW';
-    document.getElementById('postcode').value = '';
+            document.getElementById('comments').value = '';
+            document.getElementById('firstName').value = '';
+            document.getElementById('surname').value = '';
+            document.getElementById('phone').value = '';
+            document.getElementById('email').value = '';
+            document.getElementById('unitNumber').value = '';
+            document.getElementById('street').value = '';
+            document.getElementById('suburb').value = '';
+            document.getElementById('state').value = 'NSW';
+            document.getElementById('postcode').value = '';
 
-} else {
+        } else {
 
             document.getElementById(
                 'errorMessage'
